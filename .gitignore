@@ -2,6 +2,7 @@
 .DS_Store
 
 # Frontend
+/node_modules/
 frontend/node_modules/
 frontend/dist/
 
@@ -226,3 +227,6 @@ CLAUDE.md
 
 # gstack local state (tool scratch, not project code)
 .gstack/
+
+# PDFs gerados a partir dos .md — regeráveis, não versionados
+docs/**/*.pdf

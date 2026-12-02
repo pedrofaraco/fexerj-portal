@@ -1,7 +1,7 @@
 [tool.ruff]
 target-version = "py312"
 line-length = 120
-exclude = ["calculator/"]  # calculator module is not maintained here
+exclude = ["calculator/classes.py", "calculator/tunx_parser.py"]  # current engine: not maintained here
 
 [tool.ruff.lint]
 select = [
@@ -22,17 +22,17 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
-# calculator/ module has no type hints and is not maintained here
-exclude = ["calculator/"]
+# calculator/classes.py and calculator/tunx_parser.py: current engine, no type hints, not maintained here
+exclude = ["calculator/classes.py", "calculator/tunx_parser.py"]
 
 [[tool.mypy.overrides]]
-module = "calculator.*"
+module = ["calculator.classes", "calculator.tunx_parser"]
 ignore_errors = true
 
 [tool.pytest.ini_options]
-addopts = "--cov=backend --cov-branch --cov-report=term-missing --cov-fail-under=80"
+addopts = "--cov=backend --cov=calculator/fide --cov=calculator.compare --cov-branch --cov-report=term-missing --cov-fail-under=80"
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["backend"]
+source = ["backend", "calculator/fide", "calculator.compare"]
 omit = ["tests/*"]

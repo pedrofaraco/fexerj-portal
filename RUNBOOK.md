@@ -50,6 +50,27 @@ The script SSHs into the NAS, fast-forwards the checked-out branch, rebuilds the
 
 First-time run per environment: prompts for `PORTAL_USER` / `PORTAL_PASSWORD` and writes them to `<deploy_dir>/.env` (chmod 600).
 
+#### Putting the per-game model on UAT
+
+The per-game rating model lives on `feature/rating-fide-engine` and is **not merged into `develop`**. To let the federation try it on UAT, point UAT at that branch instead of merging:
+
+1. In `scripts/deploy-synology.conf`, set `UAT_BRANCH="feature/rating-fide-engine"`.
+2. `bash scripts/deploy-synology.sh uat`.
+
+The deploy fetches, checks out and `reset --hard`s whatever branch is named, so any pushed branch works. To go back, set `UAT_BRANCH="develop"` and deploy again.
+
+**What this costs while it is pointed there:** UAT stops being a mirror of production, so a `master` hotfix cannot be validated on it until UAT is pointed back. That is the whole reason the branch is not merged instead — see `.superpowers/sdd/progress.md`.
+
+**What the operator needs to know for that round:**
+
+- The mode selector on the run form defaults to the current model. The per-game model is `Modelo FIDE (por partida)`.
+- `tournaments.csv` needs the extra `TimeControl` column (`STD`, `RPD` or `BLZ`) and a readable `EndDate` on every row.
+- `players.csv` may be either the federation's 12-column file — converted on read — or the 42-column one the model writes. **`Birthday` is required only where it decides the K factor** (30 games or more, rated below 2100, never reached 2200). On the current list that is **one row, id 3000**, which carries an Excel serial number instead of a date: the validator rejects the file until that one cell is fixed. The other 297 missing or unreadable dates do not block a run.
+- Uploading the 12-column file converts it without the cut-over rule for active players: their old games carry over only through `scripts/converter-lista.py`, which runs once, at the real cut-over, against the list published two years earlier. Fine for a trial; the numbers for players with fewer than 5 games will differ from the real cut-over.
+- If a participant has a local rating below 1600, a FIDE rating of at least 2000 and an empty `LastPlayed` for that modality, validation blocks the whole period: the program cannot establish the inactivity required for substitution. There is not yet an approved way to resolve unknown activity; do not remove the FIDE rating or invent a date to bypass the check.
+- The interval selected is the **period**, not a chain of tournaments: every game is calculated against the rating at the start of it.
+- The ZIP comes back with `RatingList.csv`, `Audit_Games.csv`, `Audit_Period.csv` and `Audit_Checks.csv`. The last one lists the cases that want a human look; empty means none.
+
 #### Synology “container stopped unexpectedly” after deploy
 
 Every `docker compose up -d --build` **stops the old backend container** and starts a new one with the rebuilt image. Synology Container Manager treats any main-process exit (Docker `die` event) as *unexpected*, **even when the stop is intentional and exit code is 0**. You may get an email such as:
@@ -314,3 +335,7 @@ pytest -q                                     # backend + calculator — 80% cov
 ( cd frontend && npx vitest run )             # frontend unit tests
 ( cd frontend && npm run lint )               # ESLint
 ```
+
+`tests/test_legacy_engine_golden.py` is the test that pins the official engine
+(`calculator.FexerjRatingCycle`, `mode=legacy`) — it must keep passing unmodified, since it
+guards the rating values the federation publishes.

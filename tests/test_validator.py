@@ -12,12 +12,12 @@ TUNX_MISSING_ID = (BINARY_DIR / "swiss_system_18players.TUNX").read_bytes()
 
 _VALID_PLAYERS = textwrap.dedent("""\
     Id_No;Id_CBX;Title;Name;Rtg_Nat;ClubName;Birthday;Sex;Fed;TotalNumGames;SumOpponRating;TotalPoints
-    3741;;;Roberto Oliveira Lima, Marcio;1500;CLUB A;01/01/1990;M;BRA;50;0;0
-    643;;;Petrenko, Willy;1500;CLUB A;01/01/1990;M;BRA;50;0;0
-    1979;;;De Castro Coutinho, Marco;1500;CLUB A;01/01/1990;M;BRA;50;0;0
-    2831;;;Cesar Ourique Schlobach, Ernesto;1500;CLUB A;01/01/1990;M;BRA;50;0;0
-    3541;;;Teixeira Azeredo Martins, Claudio;1500;CLUB A;01/01/1990;M;BRA;50;0;0
-    5400;;;Batista Rodrigues, Tairon;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    3741;;;Carlos Mendes;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    643;;;Roberto Faria;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    1979;;;Andre Nunes;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    2831;;;Felipe Borges;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    3541;;;Lucas Carvalho;1500;CLUB A;01/01/1990;M;BRA;50;0;0
+    5400;;;Bruno Teixeira;1500;CLUB A;01/01/1990;M;BRA;50;0;0
 """)
 
 _VALID_TOURNAMENTS = textwrap.dedent("""\
@@ -250,6 +250,19 @@ class TestTournamentsCSVValidation:
         """)
         errors = _validate(tournaments=bad)
         assert any("esperadas 7 colunas" in e for e in errors)
+
+    def test_duplicate_ord_returns_error(self):
+        """Two tournaments sharing an Ord are silently merged downstream: the
+        current engine overwrites RatingList_after_<Ord>.csv, and the per-game
+        engine pools both under one tournament, which changes §6.1's
+        first-tournament discard. Nothing further down can tell them apart."""
+        bad = textwrap.dedent("""\
+            Ord;CrId;Name;EndDate;Type;IsIrt;IsFexerj
+            1;99999;T1;2025-01-01;RR;0;1
+            1;88888;T2;2025-02-01;RR;0;1
+        """)
+        errors = _validate(tournaments=bad)
+        assert any("Ord duplicado" in e for e in errors)
 
     def test_blank_row_between_data_rows_is_skipped(self):
         csv = textwrap.dedent("""\

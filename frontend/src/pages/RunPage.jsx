@@ -62,12 +62,31 @@ export default function RunPage({
         <HelpSection />
 
         <form onSubmit={onRun} className="flex flex-col gap-6">
+          {/* Before the uploads: the mode decides which validation rules apply to them. */}
+          <Field
+            label="Modelo de cálculo"
+            hint="O modelo atual é o oficial. Os demais são para avaliação."
+          >
+            <select
+              value={form.mode}
+              onChange={e => setForm(f => ({ ...f, mode: e.target.value }))}
+              className="input"
+            >
+              <option value="legacy">Modelo atual (oficial)</option>
+              <option value="fide">Modelo FIDE (por partida)</option>
+              <option value="compare">Comparar os dois</option>
+            </select>
+          </Field>
+
           <Field label="Lista de Jogadores" hint="players.csv — lista de rating inicial">
             <input
               key={`players-${formResetKey}`}
               type="file"
               accept=".csv"
-              required
+              // A remounted file input is always empty — the browser will not let
+              // JavaScript refill it — so `required` here would block the submit
+              // over a file the form still holds and will still send.
+              required={!form.playersCsv}
               className="file-input"
               onChange={e => setForm(f => ({ ...f, playersCsv: e.target.files[0] ?? null }))}
             />
@@ -83,7 +102,7 @@ export default function RunPage({
               key={`tournaments-${formResetKey}`}
               type="file"
               accept=".csv"
-              required
+              required={!form.tournamentsCsv}
               className="file-input"
               onChange={e => setForm(f => ({ ...f, tournamentsCsv: e.target.files[0] ?? null }))}
             />
@@ -103,7 +122,7 @@ export default function RunPage({
               type="file"
               accept=".TUNX,.TURX,.TUMX"
               multiple
-              required
+              required={form.binaryFiles.length === 0}
               className="file-input"
               onChange={e => setForm(f => ({ ...f, binaryFiles: Array.from(e.target.files) }))}
             />
@@ -133,6 +152,14 @@ export default function RunPage({
               />
             </Field>
           </div>
+
+          {form.mode !== 'legacy' && (
+            <p className="field-hint">
+              O intervalo selecionado é o período de cálculo: todas as partidas usam o rating do
+              início do período e o rating é arredondado uma única vez, no fim. Rodar cinco
+              torneios de uma vez e rodar cinco vezes um torneio dão resultados diferentes.
+            </p>
+          )}
 
           {validationStatus === 'checking' && (
             <p className="status-muted">Validando arquivos…</p>
@@ -206,6 +233,7 @@ RunPage.propTypes = {
     binaryFiles: PropTypes.array.isRequired,
     first: PropTypes.string.isRequired,
     count: PropTypes.string.isRequired,
+    mode: PropTypes.oneOf(['legacy', 'fide', 'compare']).isRequired,
   }).isRequired,
   setForm: PropTypes.func.isRequired,
   status: PropTypes.oneOf(['idle', 'loading', 'error']).isRequired,
