@@ -63,6 +63,11 @@ class TestAccumulationExpired:
         assert rules.accumulation_expired(since, period_month) is expected
 
 
+def test_inactivity_cannot_be_inferred_from_an_empty_date():
+    with pytest.raises(ValueError, match="última partida"):
+        rules.is_inactive("", "2027-01")
+
+
 def test_constants_match_art_68():
     assert rules.RATING_FLOOR == 1200
     assert rules.FICTITIOUS_OPPONENT_RATING == 1600

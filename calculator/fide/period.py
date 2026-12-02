@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from . import rules
-from .model import Accumulator, Game, ModalityState, PlayerState
+from .model import COLUMN_SUFFIX, Accumulator, Game, ModalityState, PlayerState
 from .tables import pd_for_diff
 from .tournaments import TournamentRow
 
@@ -39,6 +39,39 @@ class RatingSubstitution:
     previous_rating: int
     source: str
     checked_on: str
+
+
+class UnknownActivityError(ValueError):
+    """A FIDE substitution cannot be evaluated without activity evidence."""
+
+
+def _unknown_activity_message(player: PlayerState, modality: str) -> str | None:
+    state = player.modalities[modality]
+    if (
+        state.rating is None
+        or state.rating >= rules.SUBSTITUTION_LOCAL_MAX
+        or state.fide_rating is None
+        or state.fide_rating < rules.SUBSTITUTION_FIDE_MIN
+        or state.last_played
+    ):
+        return None
+    return (
+        f"Jogador {player.id_fexerj} ({modality}): não é possível avaliar a substituição "
+        f"pelo rating FIDE (local {state.rating}, FIDE {state.fide_rating}): "
+        f"LastPlayed_{COLUMN_SUFFIX[modality]} está vazio e a atividade é desconhecida; "
+        "o programa não presume atividade nem inatividade."
+    )
+
+
+def unknown_activity_errors(players: dict[int, PlayerState], games: list[Game]) -> list[str]:
+    """List participants whose FIDE substitution requires unknown activity."""
+    participants = sorted({(game.player_id, game.modality) for game in games})
+    errors = []
+    for player_id, modality in participants:
+        message = _unknown_activity_message(players[player_id], modality)
+        if message is not None:
+            errors.append(message)
+    return errors
 
 
 @dataclass
@@ -221,6 +254,9 @@ def fide_substitution_state(
     - the operator has recorded a **FIDE rating of 2000 or more**;
     - the player has **not played that modality for more than 26 months**.
 
+    Raises UnknownActivityError when both rating conditions hold but the
+    last-played date is unknown.
+
     What makes the substitution defensible here and nowhere else is that
     there is no local evidence to discard. An active player's two ratings
     differ because they measure two different fields of opponents, and
@@ -241,6 +277,9 @@ def fide_substitution_state(
     proposal.
     """
     state = player.modalities[modality]
+    unknown_activity = _unknown_activity_message(player, modality)
+    if unknown_activity is not None:
+        raise UnknownActivityError(unknown_activity)
     if (
         state.rating is None
         or state.rating >= rules.SUBSTITUTION_LOCAL_MAX

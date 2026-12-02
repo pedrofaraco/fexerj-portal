@@ -1,12 +1,33 @@
 """Rated player period calculation — spec §3, §4 and §5."""
 from decimal import Decimal
 
+import pytest
+
 from calculator.fide.model import Game, ModalityState, PlayerState
-from calculator.fide.period import compute_rated_period, fide_substitution_state
+from calculator.fide.period import (
+    UnknownActivityError,
+    compute_rated_period,
+    fide_substitution_state,
+    unknown_activity_errors,
+)
 
 
 def _game(ord_, opponent_id, score):
     return Game(ord_, "STD", 1, opponent_id, Decimal(score))
+
+
+def test_unknown_activity_is_checked_for_the_played_modality_only():
+    player = PlayerState(
+        id_fexerj=1, name="Player 1",
+        modalities={
+            "STD": ModalityState(rating=1400, fide_rating=2100),
+            "RPD": ModalityState(rating=1400, fide_rating=2100, last_played="2026-01"),
+            "BLZ": ModalityState(),
+        },
+    )
+    rapid_game = Game(1, "RPD", 1, 2, Decimal("1"))
+    assert unknown_activity_errors({1: player}, [rapid_game]) == []
+    assert len(unknown_activity_errors({1: player}, [_game(1, 2, "1")])) == 1
 
 
 class TestSingleGame:
@@ -210,10 +231,15 @@ class TestFideSubstitution:
         player takes the §6.1 road back."""
         assert fide_substitution_state(self._player(rating=None), "STD", self.MONTH) is None
 
-    def test_an_empty_activity_date_counts_as_inactive(self):
-        """Every player converted from the current list arrives with this
-        column empty, since the old format never had it."""
-        assert fide_substitution_state(self._player(last_played=""), "STD", self.MONTH) is not None
+    def test_an_unknown_activity_date_is_not_treated_as_inactivity(self):
+        with pytest.raises(UnknownActivityError, match=r"Jogador 1 \(STD\).*atividade"):
+            fide_substitution_state(self._player(last_played=""), "STD", self.MONTH)
+
+    @pytest.mark.parametrize("changes", [
+        {"rating": 1600}, {"fide_rating": 1999}, {"fide_rating": None}, {"rating": None},
+    ])
+    def test_unknown_activity_only_blocks_a_substitution_candidate(self, changes):
+        assert fide_substitution_state(self._player(last_played="", **changes), "STD", self.MONTH) is None
 
     def test_the_game_count_is_untouched(self):
         """One of the three questions FEXERJ used to sink an earlier proposal:

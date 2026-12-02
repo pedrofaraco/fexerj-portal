@@ -122,8 +122,8 @@ K_<mod>;FirstTrn_<mod>;LastPlayed_<mod>;RtgFide_<mod>;FideDate_<mod>;AccGames_<m
 AccSumOpp_<mod>;AccPts_<mod>;AccSince_<mod>`.
 
 **The program rewrites the first five of each group on every run**, from the state the
-period ends on. Editing them by hand does not change that run's result and is overwritten by
-the next one — with one exception, `K_<mod>`, called out below.
+period ends on. These fields are calculation inputs as well as outputs: changing an input
+can change the result, so do not edit program-managed fields by hand.
 
 - `Rtg_<mod>` — the player's current rating in that modality. **Empty means the player is
   unrated** in that modality.
@@ -134,12 +134,15 @@ the next one — with one exception, `K_<mod>`, called out below.
   §5.1; the effective factor each game was calculated with is in `Audit_Games.csv`. **This
   column is also the record that the player has reached 2200**: `K_<mod> == 10` is what makes
   the permanent K=10 survive between cycles. A `10` typed in by hand freezes that player's
-  factor for good, which is the one way an edit here changes a result.
+  factor for good.
 - `FirstTrn_<mod>` — `1` once the player has played a first tournament with at least one
   rated opponent, spending the §6.1 discard of a zeroed first tournament. Never returns to
   `0`: neither the 26-month window (§6.2) nor the floor (§7) hands the discard back.
 - `LastPlayed_<mod>` — the period (`AAAA-MM`) in which the player last had any game in that
-  modality, empty when they never have.
+  modality. A converted legacy list leaves it empty because the old list has no dates.
+  A participant with a local rating below 1600 and FIDE rating of at least 2000 cannot be
+  processed with an empty date: validation reports unknown activity rather than guessing
+  whether the FIDE substitution applies.
 - `RtgFide_<mod>` — the player's FIDE rating in that modality, blank when there is none.
   **The operator fills this one**, and the program only reads it: a player with no rating and
   no games in the modality enters on it at face value (§6.4), and while it is filled their K

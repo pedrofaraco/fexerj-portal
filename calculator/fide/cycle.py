@@ -11,11 +11,13 @@ from .period import (
     PeriodOutcome,
     PeriodResult,
     RatingSubstitution,
+    UnknownActivityError,
     compute_rated_period,
     compute_unrated_period,
     fide_entry_state,
     fide_substitution_state,
     transposed_state,
+    unknown_activity_errors,
 )
 from .ratinglist import read_rating_list, write_rating_list
 from .rules import K10_THRESHOLD, parse_birth_year
@@ -44,7 +46,7 @@ class FideRatingCycle:
         self.binary_files = binary_files
 
     def run_period(self) -> PeriodOutcome:
-        """Computes the period and returns the structured result."""
+        """Compute the period, refusing unknown substitution activity before calculation."""
         initial_players = read_rating_list(self.initial_rating_csv)
         tournaments = read_tournaments(
             self.tournaments_csv, self.first_item, self.items_to_process
@@ -57,6 +59,10 @@ class FideRatingCycle:
         year = period_year(tournaments)
         month = period_month(tournaments)
         games = collect_games(tournaments, self.binary_files, initial_players)
+
+        activity_errors = unknown_activity_errors(initial_players, games)
+        if activity_errors:
+            raise UnknownActivityError("\n".join(activity_errors))
 
         # §4: the state at the start of the period is frozen; nothing here changes it.
         entry_states, substitutions = _entry_states(initial_players, games, month)
@@ -130,7 +136,7 @@ def _entry_states(
     entry needs no rating and no games, substitution needs a rating — so the
     order between them is a matter of reading, not of precedence. §1.1 comes
     last: the cross-modality carry-over defers to a FIDE rating whenever one
-    applies.
+    applies. Substitution raises if a candidate's activity is unknown.
     """
     states: dict[tuple[int, str], ModalityState] = {}
     substitutions: dict[tuple[int, str], RatingSubstitution] = {}

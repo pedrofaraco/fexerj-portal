@@ -2,10 +2,12 @@
 import io
 import pathlib
 import zipfile
+from dataclasses import replace
 
 from fastapi.testclient import TestClient
 
-from calculator.fide.ratinglist import LEGACY_HEADER
+from calculator.fide.period import UnknownActivityError
+from calculator.fide.ratinglist import LEGACY_HEADER, read_rating_list, write_rating_list
 from calculator.fide.tournaments import TOURNAMENTS_HEADER
 
 BINARY_DIR = pathlib.Path(__file__).parent / 'binary'
@@ -103,3 +105,40 @@ def test_validate_uses_the_mode(client, auth):
     response = _post(client, "/validate", _LEGACY_TOURNAMENTS, mode="fide", auth=auth)
     assert response.status_code == 200
     assert any("TimeControl" in e for e in response.json()["errors"])
+
+
+def test_converted_unknown_activity_blocks_validation_and_run(client, auth):
+    ids = (3741, 643, 1979, 2831, 3541, 5400)
+    legacy = LEGACY_HEADER + "\n" + "".join(
+        f"{i};;;Player {i};{1400 if i == 3741 else 1800};CLUB;01/01/1980;M;BRA;50;0;0\n"
+        for i in ids
+    )
+    players = read_rating_list(legacy)
+    player = players[3741]
+    player.modalities["STD"] = replace(
+        player.modalities["STD"], fide_rating=2100, fide_date="01/03/2026"
+    )
+    converted = write_rating_list(players, 2026)
+    files = _files(_FIDE_TOURNAMENTS)
+    files[0] = ("players_csv", ("players.csv", converted.encode(), "text/csv"))
+    data = {"first": "1", "count": "1", "mode": "fide"}
+
+    validation = client.post("/validate", data=data, files=files, auth=auth)
+    assert validation.status_code == 200
+    assert any("Jogador 3741 (STD)" in e for e in validation.json()["errors"])
+
+    run = client.post("/run", data=data, files=files, auth=auth)
+    assert run.status_code == 422
+    assert any("Jogador 3741 (STD)" in e for e in run.json()["detail"])
+    assert "application/zip" not in run.headers.get("content-type", "")
+
+
+def test_compare_returns_no_zip_if_fide_engine_refuses(client, auth, monkeypatch):
+    def refuse(_self):
+        raise UnknownActivityError("atividade desconhecida")
+
+    monkeypatch.setattr("calculator.fide.cycle.FideRatingCycle.run_period", refuse)
+    response = _post(client, "/run", _FIDE_TOURNAMENTS, mode="compare", auth=auth)
+    assert response.status_code == 422
+    assert "atividade desconhecida" in response.json()["detail"]
+    assert "application/zip" not in response.headers.get("content-type", "")

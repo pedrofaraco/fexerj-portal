@@ -11,6 +11,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from calculator.fide.model import COLUMN_SUFFIX, MODALITIES
+from calculator.fide.period import unknown_activity_errors
 from calculator.fide.ratinglist import (
     FIDE_COLUMN_COUNT,
     FIDE_FIELDS_PER_MODALITY,
@@ -20,7 +21,7 @@ from calculator.fide.ratinglist import (
     read_rating_list,
 )
 from calculator.fide.rules import RATING_FLOOR, birthday_decides_k, parse_birth_year
-from calculator.fide.tournaments import parsed_end_date
+from calculator.fide.tournaments import collect_games, parsed_end_date, read_tournaments
 
 # BIO_MARKER and PAIRING_MARKER are imported explicitly so the validator can
 # produce specific Portuguese error messages before attempting to parse.  The
@@ -60,7 +61,8 @@ def validate_inputs(
     inputs are valid and the cycle may proceed.
 
     Binary file validation is skipped when the tournaments CSV has structural
-    errors, to avoid confusing cascade messages.
+    errors, to avoid confusing cascade messages. Once other inputs are valid,
+    FIDE mode also checks participants for unknown substitution activity.
     """
     if mode not in _VALID_MODES:
         return [f"Modo de execu\u00e7\u00e3o '{mode}' desconhecido."]
@@ -85,6 +87,14 @@ def validate_inputs(
                 players_index=players_index,
             )
         )
+    if mode == MODE_FIDE and not errors:
+        try:
+            players = read_rating_list(players_content)
+            tournaments = read_tournaments(tournaments_content, first, count)
+            games = collect_games(tournaments, binary_files, players)
+            errors.extend(unknown_activity_errors(players, games))
+        except ValueError as exc:
+            errors.append(str(exc))
     return errors
 
 

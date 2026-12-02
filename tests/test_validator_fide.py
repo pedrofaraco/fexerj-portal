@@ -55,6 +55,51 @@ def _errors(players, mode, tournaments=_TOURNAMENTS, binaries=None):
     return validate_inputs(players, tournaments, binaries or {}, 1, 1, mode=mode)
 
 
+def test_unknown_activity_is_reported_only_for_players_in_the_period():
+    players = _players(
+        *[_row(id_no=str(i), name=f"Player {i}", **(
+            _RATED | {"rtg": "1400", "fide": "2100", "fide_date": "2026-03-01"}
+            if i == 3741 else _RATED
+        )) for i in _BINARY_PLAYER_IDS],
+        _row(id_no="9999", name="Player 9999",
+             **(_RATED | {"rtg": "1400", "fide": "2100", "fide_date": "2026-03-01"})),
+    )
+    errors = _errors(players, "fide", binaries={"1-99999.TURX": _TURX_DATA})
+    assert len(errors) == 1
+    assert "Jogador 3741 (STD)" in errors[0]
+    assert "9999" not in errors[0]
+
+
+def test_game_collection_errors_are_returned_by_validation():
+    players = _players(*[_row(id_no=str(i), name=f"Player {i}", **_RATED)
+                         for i in _BINARY_PLAYER_IDS])
+    with patch("backend.validator.collect_games", side_effect=ValueError("erro de leitura")):
+        errors = _errors(players, "fide", binaries={"1-99999.TURX": _TURX_DATA})
+    assert errors == ["erro de leitura"]
+
+
+def test_unknown_activity_in_irt_uses_fexerj_id_not_cbx_id():
+    players = _players(*[
+        _row(id_no=str(index), id_cbx=str(cbx), name=f"Player {index}", **(
+            _RATED | {"rtg": "1400", "fide": "2100", "fide_date": "2026-03-01"}
+            if cbx == 3741 else _RATED
+        ))
+        for index, cbx in enumerate(_BINARY_PLAYER_IDS, start=101)
+    ])
+    tournaments = TOURNAMENTS_HEADER + "\n1;99999;Test;2026-03-15;RR;1;1;STD\n"
+    errors = _errors(players, "fide", tournaments, {"1-99999.TURX": _TURX_DATA})
+    assert len(errors) == 1
+    assert "Jogador 101 (STD)" in errors[0]
+    assert "LastPlayed_Std" in errors[0]
+
+
+def test_other_input_errors_prevent_the_activity_check():
+    with patch("backend.validator.collect_games") as collect:
+        errors = _errors(_FIDE_PLAYERS, "fide")
+    assert any("binário" in error for error in errors)
+    collect.assert_not_called()
+
+
 def test_fide_mode_accepts_the_new_header():
     errors = _errors(_FIDE_PLAYERS, "fide")
     assert not any("cabeçalho" in e for e in errors)

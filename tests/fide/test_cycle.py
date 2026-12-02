@@ -2,7 +2,10 @@
 import pathlib
 from decimal import Decimal
 
+import pytest
+
 from calculator.fide import FideRatingCycle
+from calculator.fide.period import UnknownActivityError
 from calculator.fide.ratinglist import FIDE_HEADER, LEGACY_HEADER
 from calculator.fide.tournaments import TOURNAMENTS_HEADER
 from calculator.tunx_parser import parse_bio_section
@@ -523,6 +526,32 @@ class TestRatingSubstitutionThroughTheCycle:
         assert line["Path"] == "RATED"
         assert line["InitialRating"] == "1400"
         assert line["PreviousRating"] == ""
+
+    def test_unknown_activity_blocks_the_period(self):
+        with pytest.raises(UnknownActivityError, match=r"Jogador 3741 \(STD\)"):
+            self._run(last="")
+
+    def test_all_affected_participants_are_reported(self):
+        players_csv = _players_csv(
+            _player_row("3741", "Player 1", rtg=1400, games=60, k=20, first="1",
+                        fide=2100, fide_date="10/07/2026"),
+            _player_row("643", "Player 2", rtg=1500, games=50, k=20, first="1",
+                        fide=2200, fide_date="10/07/2026"),
+            *[_rated(str(i), f"Player {i}", "01/01/1980", 1800, 20)
+              for i in (1979, 2831, 3541, 5400)],
+            _player_row("9999", "Player 7", rtg=1400, games=60, k=20, first="1",
+                        fide=2100, fide_date="10/07/2026"),
+        )
+        data = (BINARY_DIR / 'round_robin_6players.TURX').read_bytes()
+        cycle = FideRatingCycle(
+            _ONE_TOURNAMENT, 1, 1, players_csv, {"1-99999.TURX": data},
+        )
+        with pytest.raises(UnknownActivityError) as exc:
+            cycle.run_cycle()
+        message = str(exc.value)
+        assert "Jogador 643 (STD)" in message
+        assert "Jogador 3741 (STD)" in message
+        assert "Jogador 9999" not in message
 
     def test_the_game_count_grows_by_the_games_played_and_nothing_else(self):
         row, _ = self._run()

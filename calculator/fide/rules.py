@@ -212,15 +212,7 @@ def accumulation_expired(since: str, period_month: str) -> bool:
 
 
 def is_inactive(last_played: str, period_month: str) -> bool:
-    """True when the player has not played for longer than the inactivity
-    window, and their local rating is therefore stale (§6.4).
-
-    An empty `last_played` counts as inactive. It means the list carries no
-    record of the player ever having played that modality — which after the
-    one-off conversion of the current list is every player, since the old
-    format never had the column. Reading it as "not inactive" would keep the
-    rule from ever reaching the very players it was written for until they
-    played and stopped again. The substitution cannot fire on this alone:
-    it also needs a FIDE rating, and that is the operator's to put there.
-    """
-    return not last_played or elapsed_months(last_played, period_month) > INACTIVITY_WINDOW_MONTHS
+    """True when the last known game is beyond the inactivity window (§6.4)."""
+    if not last_played:
+        raise ValueError("Não é possível avaliar inatividade sem a data da última partida.")
+    return elapsed_months(last_played, period_month) > INACTIVITY_WINDOW_MONTHS
